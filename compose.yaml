@@ -1,0 +1,96 @@
+x-app-volumes: &app-volumes
+  - type: bind
+    source: ./runtime
+    target: /app/runtime
+    bind:
+      create_host_path: false
+  - type: bind
+    source: ./data
+    target: /app/data
+    bind:
+      create_host_path: false
+  - type: bind
+    source: ./models
+    target: /app/models
+    bind:
+      create_host_path: false
+
+services:
+  api:
+    build: .
+    command: ["python", "-m", "youtube_analytics.api"]
+    restart: unless-stopped
+    environment:
+      YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:-}
+      YOUTUBE_ANALYTICS_API_HOST: 0.0.0.0
+      YOUTUBE_ANALYTICS_API_PORT: "8000"
+      YOUTUBE_ANALYTICS_COOKIE_SECURE: "1"
+      FORWARDED_ALLOW_IPS: "*"
+    volumes: *app-volumes
+    expose:
+      - "8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+
+  web:
+    build: ./web
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+
+  parser:
+    build: .
+    profiles: ["cli"]
+    stdin_open: true
+    tty: true
+    environment:
+      YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:-}
+    volumes: *app-volumes
+
+  postgres-test:
+    image: postgres:17-alpine@sha256:dc17045ccfd343b49600570ea734b9c4991cf1c3f3302e67df51e3b402dd55c4
+    profiles: ["test"]
+    environment:
+      POSTGRES_DB: comment_tests
+      POSTGRES_USER: comment_tests
+      POSTGRES_PASSWORD: local-test-only
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "comment_tests", "-d", "comment_tests"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  test:
+    build:
+      context: .
+      target: test
+    profiles: ["test"]
+    environment:
+      COMMENTS_TEST_POSTGRES_DSN: postgresql://comment_tests:local-test-only@postgres-test:5432/comment_tests
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+
+volumes:
+  caddy_data:
+  caddy_config:

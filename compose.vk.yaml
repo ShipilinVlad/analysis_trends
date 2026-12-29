@@ -1,0 +1,42 @@
+services:
+  postgres:
+    image: postgres:17-alpine@sha256:dc17045ccfd343b49600570ea734b9c4991cf1c3f3302e67df51e3b402dd55c4
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: comments
+      POSTGRES_USER: comments_admin
+      POSTGRES_PASSWORD: ${COMMENTS_POSTGRES_ADMIN_PASSWORD:?укажите пароль мигратора VK}
+      COMMENTS_POSTGRES_APP_PASSWORD: ${COMMENTS_POSTGRES_APP_PASSWORD:?укажите пароль приложения VK}
+    volumes:
+      - comments_data:/var/lib/postgresql/data
+      - ./db/init-vk-role.sql:/docker-entrypoint-initdb.d/010-vk-role.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "comments_admin", "-d", "comments"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  vk-migrate:
+    image: ${COMPOSE_PROJECT_NAME}-api
+    pull_policy: never
+    command: ["python", "-m", "comment_sources.postgres_migrations", "/app/db/migrations", "--app-role", "comments_app"]
+    environment:
+      COMMENTS_MIGRATION_DSN: host=postgres dbname=comments user=comments_admin
+      PGPASSWORD: ${COMMENTS_POSTGRES_ADMIN_PASSWORD:?укажите пароль мигратора VK}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    image: ${COMPOSE_PROJECT_NAME}-api
+    environment:
+      VK_ACCESS_TOKEN: ${VK_ACCESS_TOKEN:?укажите VK_ACCESS_TOKEN}
+      COMMENTS_POSTGRES_DSN: host=postgres dbname=comments user=comments_app
+      PGPASSWORD: ${COMMENTS_POSTGRES_APP_PASSWORD:?укажите пароль приложения VK}
+      PGOPTIONS: -c statement_timeout=30000 -c lock_timeout=15000
+    depends_on:
+      vk-migrate:
+        condition: service_completed_successfully
+
+volumes:
+  comments_data:

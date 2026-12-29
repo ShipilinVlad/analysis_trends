@@ -1,0 +1,65 @@
+[project]
+name = "youtube-analytics"
+version = "0.1.0"
+description = "Консольный сборщик публичных комментариев YouTube"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "de-core-news-md",
+    "en-core-web-md",
+    "fastapi>=0.120",
+    "google-api-python-client>=2.202.0",
+    "httplib2>=0.32.1",
+    "lingua-language-detector>=2.2.0",
+    "protobuf>=7.36.2",
+    "pydantic>=2.14.3",
+    "pydantic-settings>=2.16.2",
+    "ru-core-news-md",
+    "scikit-learn>=1.6",
+    "sentencepiece>=0.2.3",
+    "snowballstemmer>=3,<4",
+    "spacy>=3.8.18,<3.9",
+    "transformers>=4.57",
+    "uvicorn[standard]>=0.38",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.0,<0.14.0"]
+build-backend = "uv_build"
+
+[project.optional-dependencies]
+postgres = ["psycopg[binary]>=3.3,<4"]
+
+[tool.uv.build-backend]
+module-name = ["youtube_analytics", "comment_sources"]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28",
+    "pytest>=9.2.0",
+    "ruff>=0.17.4",
+]
+cpu = ["torch>=2.11.0"]
+cu128 = ["torch>=2.11.0"]
+
+[tool.uv]
+default-groups = ["cpu"]
+conflicts = [[{ group = "cpu" }, { group = "cu128" }]]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cpu", group = "cpu" },
+    { index = "pytorch-cu128", group = "cu128" },
+]
+ru-core-news-md = { url = "https://github.com/explosion/spacy-models/releases/download/ru_core_news_md-3.8.0/ru_core_news_md-3.8.0-py3-none-any.whl" }
+en-core-web-md = { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_md-3.8.0/en_core_web_md-3.8.0-py3-none-any.whl" }
+de-core-news-md = { url = "https://github.com/explosion/spacy-models/releases/download/de_core_news_md-3.8.0/de_core_news_md-3.8.0-py3-none-any.whl" }
